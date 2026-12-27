@@ -67,7 +67,7 @@ This produces a `dist/` directory containing:
 - `wasm/` — compiled WebAssembly modules for each island
 - `styles.css` — generated Tailwind CSS
 
-Deploy `dist/` to any static host (GitHub Pages, Netlify, S3, etc.).
+Deploy `dist/` to any static host (Netlify, S3, nginx, etc.).
 No Julia runtime is needed at request time.
 
 ### Preview built site locally
@@ -108,16 +108,29 @@ dependency only.)
   Natural Earth 110m coastline clipped to the GBR area of interest
   (regenerate with `.agents/extract_coastline.jl`).
 
-## Deployment (GitHub CI + Pages)
+## Deployment (GitHub CI + release artifact)
 
-The static build is deployed via GitHub Actions (`.github/workflows/deploy.yml`):
+The static build is produced via GitHub Actions (`.github/workflows/deploy.yml`).
+It does **not** deploy to GitHub Pages — instead, the build is attached as an
+artifact on a rolling release, and a separate workflow pulls the most recent
+artifact from this repo.
 
 1. On push to `main`, the workflow sets up Julia 1.13, instantiates the
    project, and runs `app.jl build`.
 2. The `~/.julia/therapy-wasm-cache` directory is cached between runs —
    this holds the WasmGC compilation artifacts, turning 10–30 minute cold
    compiles into fast incremental rebuilds when only non-figure code changes.
-3. The resulting `dist/` directory is published to GitHub Pages.
+3. The resulting `dist/` is zipped and attached to a `latest-build` release
+   (previous `latest-build` releases are deleted, so exactly one artifact
+   holding the most recent build always exists).
+
+A downstream workflow can pull the latest build with:
+
+```bash
+gh release download latest-build --repo <owner>/dhw_to_sst_dashboard --pattern 'dist.zip'
+```
+
+and then serve the unzipped contents from any static host.
 
 To enable: push the repo to GitHub, then in the repository settings set
 **Settings → Pages → Source → GitHub Actions**. Every push to `main` will
