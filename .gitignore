@@ -5,3 +5,6 @@ bin/.env
 
 # Agent working files - never commit
 .agents/
+
+# Therapy static build output
+/dist/

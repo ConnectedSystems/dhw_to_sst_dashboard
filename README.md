@@ -39,24 +39,68 @@ Bleaching threshold values were taken directly from NOAA datasets published here
 
 ## Setup
 
+Requires Julia 1.13 or later.
+
 ```bash
-julia --project=.
-] instantiate
-```
-
-Add a `.env` file at the project root, specifying the desired `PROXY` value:
-
-```
-PROXY = "some_url_or_IP_address"
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 ```
 
 ## Usage
 
-Locally, the app can be launched by including the main file, assuming the current working
-directory is the project root.
+### Development server (with hot module replacement)
 
-```julia
-include("src/main.jl")
+```bash
+julia --project=. app.jl dev
 ```
 
-Otherwise, the app is hosted on JuliaHub and is accessible here (subject to usage limits):
+Open the printed URL in a browser. Changes to files under `src/` trigger
+surgical HMR — no full page reload.
+
+### Static build (zero-server deployment)
+
+```bash
+julia --project=. app.jl build
+```
+
+This produces a `dist/` directory containing:
+- `index.html` — fully rendered page with embedded WasmGC module
+- `wasm/` — compiled WebAssembly modules for each island
+- `styles.css` — generated Tailwind CSS
+
+Deploy `dist/` to any static host (GitHub Pages, Netlify, S3, etc.).
+No Julia runtime is needed at request time.
+
+### Preview built site locally
+
+```bash
+julia --project=. app.jl preview --port 4177
+```
+
+### Regenerate geometry data
+
+The GBR management area polygons are pre-processed from a GeoPackage into
+typed Julia arrays (`src/generated_geometry.jl`) so they can cross the
+WasmGC boundary. To regenerate after updating the source data:
+
+```bash
+julia --project=.agents/toolenv bin/prepare_geometry.jl
+```
+
+(The `.agents/toolenv` environment contains GeoDataFrames.jl, a build-time
+dependency only.)
+
+## Architecture
+
+- **`app.jl`** — Therapy.jl application entry point; registers WasmMakie as
+  the Canvas2D provider and starts the dev/build/preview server.
+- **`src/dhw_logic.jl`** — Pure DHW→SST calculation logic (no UI dependencies).
+- **`src/generated_geometry.jl`** — Auto-generated typed arrays of GBR
+  management area polygons, centroids, and labels.
+- **`src/components/build_figure.jl`** — Pure WasmMakie figure construction
+  function (`build_figure(dhw::Float64)`).
+- **`src/components/MapIsland.jl`** — `@island` component compiled to
+  WasmGC: number input for DHW, Update button, reactive canvas rendering.
+- **`src/routes/index.jl`** — SSR route: static HTML page with the interactive
+  island and explanation text.
+- **`bin/prepare_geometry.jl`** — Build-time script to flatten GeoPackage
+  polygons into typed Julia arrays.
