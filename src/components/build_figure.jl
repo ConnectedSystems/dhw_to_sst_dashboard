@@ -19,13 +19,14 @@ include(joinpath(@__DIR__, "..", "generated_geometry.jl"))
 const FIG_W = 900
 const FIG_H = 640
 
-# Label anchor offsets in data coordinates (lon, lat), matching the old
-# WGLMakie dashboard's manual placement (px offsets scaled to degrees).
+# Label anchor offsets in data coordinates (lon, lat).
+# Labels are placed just to the east (right) of each region's eastern edge,
+# computed as (max_region_lon + margin) - centroid_lon.
 const LABEL_OFFSETS = (
-    (6.0, 0.0),    # Far North  — label to the east
-    (4.0, 0.5),    # North
-    (-4.0, -1.0),  # Central
-    (-5.0, -1.0),  # South
+    (1.9, 0.0),    # Far North  — centroid 144.17, edge 145.65 → +1.9
+    (1.7, 0.0),    # North      — centroid 146.02, edge 147.28 → +1.7
+    (2.7, 0.0),    # Central    — centroid 148.33, edge 150.58 → +2.7
+    (2.8, 0.0),    # South      — centroid 151.66, edge 154.00 → +2.8
 )
 
 """
@@ -46,13 +47,13 @@ Build the full GBR management-area map with per-region SST labels.
 Pure function of `dhw` — no signals, no I/O.
 """
 function build_figure(dhw::Float64)::WM.Figure
-    fig = WM.Figure(size = (Float64(FIG_W), Float64(FIG_H)))
+    fig = WM.Figure(size=(Float64(FIG_W), Float64(FIG_H)))
     ax = WM.Axis(
         fig[1, 1];
-        title = "SST accumulation by region",
-        xlabel = "Longitude (°)",
-        ylabel = "Latitude (°)",
-        aspect = WM.DataAspect(),
+        title="SST accumulation by region",
+        xlabel="Longitude (°)",
+        ylabel="Latitude (°)",
+        aspect=WM.DataAspect(),
     )
 
     matrix = sst_exceedance_matrix(dhw)
@@ -62,7 +63,7 @@ function build_figure(dhw::Float64)::WM.Figure
     while i <= Int64(nregions)
         ring = REGION_RINGS[i]
         # poly! with a vector-of-points creates one closed ring per call.
-        poly!(ax, ring; color = (0.2, 0.4, 0.6, 0.15), strokecolor = :black, strokewidth = 2)
+        poly!(ax, ring; color=(0.2, 0.4, 0.6, 0.15), strokecolor=:black, strokewidth=2)
         i = i + Int64(1)
     end
 
@@ -81,18 +82,18 @@ function build_figure(dhw::Float64)::WM.Figure
         v04 = Float64(matrix[i, 3])
 
         label = string(
-            "12 wk: ", string(round(v12; digits = 1)), "°C\n",
-            "8 wk: ", string(round(v08; digits = 1)), "°C\n",
-            "4 wk: ", string(round(v04; digits = 1)), "°C\n",
-            "Threshold: ", string(round(thr; digits = 1)), "°C",
+            "12 wk: ", string(round(v12; digits=1)), "°C\n",
+            "8 wk: ", string(round(v08; digits=1)), "°C\n",
+            "4 wk: ", string(round(v04; digits=1)), "°C\n",
+            "Threshold: ", string(round(thr; digits=1)), "°C",
         )
 
         text!(
             ax, x, y;
-            text = label,
-            align = (:left, :center),
-            fontsize = 13,
-            color = :black,
+            text=label,
+            align=(:left, :center),
+            fontsize=13,
+            color=:black,
         )
         i = i + Int64(1)
     end
