@@ -67,7 +67,9 @@ function build_figure(dhw::Float64)::WM.Figure
         i = i + Int64(1)
     end
 
-    # Per-region labels: 12/8/4-week SST values + threshold.
+    # Per-region labels: 12/8/4-week SST values + threshold + delta.
+    # Each line is a separate right-aligned text! call so the numbers line up.
+    LINE_H = 0.55  # line spacing in degrees latitude
     i = Int64(1)
     while i <= Int64(nregions)
         c = CENTROIDS[i]
@@ -81,20 +83,26 @@ function build_figure(dhw::Float64)::WM.Figure
         v08 = Float64(matrix[i, 2])
         v04 = Float64(matrix[i, 3])
 
-        label = string(
-            "12 wk: ", string(round(v12; digits=1)), "°C\n",
-            "8 wk: ", string(round(v08; digits=1)), "°C\n",
-            "4 wk: ", string(round(v04; digits=1)), "°C\n",
-            "Threshold: ", string(round(thr; digits=1)), "°C",
+        # 4 lines, each right-aligned at (x, y - k*LINE_H)
+        lines = (
+            string("12 wk: ", string(round(v12; digits=1)), "°C (+", string(round(v12 - thr; digits=1)), "°C)"),
+            string("8 wk: ", string(round(v08; digits=1)), "°C (+", string(round(v08 - thr; digits=1)), "°C)"),
+            string("4 wk: ", string(round(v04; digits=1)), "°C (+", string(round(v04 - thr; digits=1)), "°C)"),
+            string("Threshold: ", string(round(thr; digits=1)), "°C"),
         )
 
-        text!(
-            ax, x, y;
-            text=label,
-            align=(:left, :center),
-            fontsize=13,
-            color=:black,
-        )
+        k = Int64(0)
+        while k < Int64(4)
+            line = lines[k + Int64(1)]
+            text!(
+                ax, x, y - Float64(k) * LINE_H;
+                text=line,
+                align=(:right, :center),
+                fontsize=13,
+                color=:black,
+            )
+            k = k + Int64(1)
+        end
         i = i + Int64(1)
     end
 
