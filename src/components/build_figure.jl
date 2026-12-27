@@ -44,13 +44,14 @@ end
 #   North      x [146.09, 147.77]
 #   Central    x [145.66, 148.74]
 #   South      x [146.43, 149.88]
-# Labels are LEFT-aligned (extend rightward ~2.5°), so anchors sit WEST of
-# each region's western edge so text never overlaps the polygons.
+# Labels are LEFT-aligned (extend rightward ~3.2° at fontsize 11), so anchors
+# sit far enough WEST of each region's western edge that the text never
+# overlaps the polygons (anchor + 3.2° < westernmost region x = 145.66).
 const LABEL_ANCHORS = (
-    (142.8, -10.9),   # Far North  (west of x=146.18)
-    (142.5, -15.1),   # North      (west of x=146.09)
-    (142.0, -18.8),   # Central    (west of x=145.66)
-    (142.5, -23.2),   # South      (west of x=146.43)
+    (140.2, -10.9),   # Far North  (text ends ≈143.4 < 146.18)
+    (140.2, -15.1),   # North      (text ends ≈143.4 < 146.09)
+    (140.2, -18.8),   # Central    (text ends ≈143.4 < 145.66)
+    (140.2, -23.2),   # South      (text ends ≈143.4 < 146.43)
 )
 
 # ── City markers (approx WGS84 coords) ────────────────────────────────────
@@ -160,7 +161,7 @@ function build_figure(dhw::Float64)::WM.Figure
                 ax, x, y - Float64(k) * LINE_H;
                 text=line,
                 align=(:left, :center),
-                fontsize=13,
+                fontsize=11,
                 color=:black,
             )
             k = k + Int64(1)
@@ -215,16 +216,20 @@ function build_figure(dhw::Float64)::WM.Figure
     py = sin(TH)
     tipx = NA_X + ux * NA_LEN
     tipy = NA_Y + uy * NA_LEN
-    AH = 0.35  # arrowhead wing length
-    AX = 0.25  # how far back from the tip the wings attach
-    lines!(ax, [NA_X, tipx], [NA_Y, tipy]; color=:black, linewidth=2)
-    lines!(ax, [tipx, tipx - ux * AH + px * AH * 0.5],
-        [tipy, tipy - uy * AH + py * AH * 0.5];
-        color=:black, linewidth=2)
-    lines!(ax, [tipx, tipx - ux * AH - px * AH * 0.5],
-        [tipy, tipy - uy * AH - py * AH * 0.5];
-        color=:black, linewidth=2)
-    text!(ax, NA_X + 0.45, NA_Y + 0.45; text="N",
+    HW = 0.16  # half-width of the arrowhead base
+    BL = 0.40  # how far back from the tip the head base sits
+    # Shaft stops at the head base so the filled triangle caps it cleanly.
+    bx = tipx - ux * BL
+    by = tipy - uy * BL
+    lines!(ax, [NA_X, bx], [NA_Y, by]; color=:black, linewidth=2)
+    # Solid triangular arrowhead (poly!), much cleaner than line "wings".
+    # poly! requires explicitly typed point tuples under WasmGC.
+    head = Vector{NTuple{2,Float64}}(undef, 3)
+    head[1] = (tipx, tipy)
+    head[2] = (bx + px * HW, by + py * HW)
+    head[3] = (bx - px * HW, by - py * HW)
+    poly!(ax, [head]; color=:black, strokewidth=0)
+    text!(ax, NA_X + 0.55, NA_Y + 0.45; text="N",
         align=(:left, :bottom), fontsize=13, color=:black)
 
     # Rotated-frame extent: cover all regions + clamped Brisbane marker.
