@@ -9,7 +9,8 @@
 #   - no broadcast over tuples in hot paths where avoidable
 
 import WasmMakie as WM
-using WasmMakie: poly!, text!, limits!, xlims!, ylims!, hidedecorations!, hidespines!
+using WasmMakie: poly!, text!, lines!, scatter!, limits!, xlims!, ylims!,
+    hidedecorations!, hidespines!
 
 include(joinpath(@__DIR__, "..", "dhw_logic.jl"))
 using .DhwLogic: estimate_exceedance_value, MMM_THRESHOLDS
@@ -19,16 +20,45 @@ include(joinpath(@__DIR__, "..", "generated_geometry.jl"))
 const FIG_W = 900
 const FIG_H = 640
 
-# Label anchor offsets in data coordinates (lon, lat).
-# Northern regions: back to the original placements from 1c448e5
-# (the right-aligned lines extend leftward, so these anchors put the
-# block just east of the region, where it looked right before).
-# Central/South: original placement (west of centroid) — verified optimal.
-const LABEL_OFFSETS = (
-    (6.0, 0.0),    # Far North  — original position
-    (4.0, 0.5),    # North      — original position
-    (-4.0, -1.0),  # Central    — original position
-    (-5.0, -1.0),  # South      — original position
+# ── Map rotation ─────────────────────────────────────────────────────────
+# The GBR coast runs NE–SW (~35° off vertical). Rotating the data ~35°
+# clockwise about the map centre makes the coastline run vertically down
+# the screen. Applied at build time to ring points, centroids, and cities.
+const ROT_COS = 0.8192   # cos(35°)
+const ROT_SIN = 0.5736   # sin(35°)
+const ROT_LON0 = 148.0   # rotation centre, lon
+const ROT_LAT0 = -17.25  # rotation centre, lat
+
+function rot_point(lon::Float64, lat::Float64)::NTuple{2,Float64}
+    dl = lon - ROT_LON0
+    dt = lat - ROT_LAT0
+    return (dl * ROT_COS + dt * ROT_SIN + ROT_LON0,
+        -dl * ROT_SIN + dt * ROT_COS + ROT_LAT0)
+end
+
+
+# ── Label anchors (rotated coordinates) ──────────────────────────────────
+# Rotated region centroids (from .agents/rotated_extents.jl):
+#   Far North (147.61, -11.13)  x-extent [146.18, 149.31]
+#   North     (146.97, -15.27)  x-extent [146.09, 147.77]
+#   Central   (147.15, -19.04)  x-extent [145.66, 148.74]
+#   South     (148.17, -23.39)  x-extent [146.43, 149.88]
+# Labels are right-aligned (extend leftward), so anchors sit just east of
+# each region's eastern edge. Per visual feedback: Far North slightly
+# further left (was too far right), Central/South further right (were too
+# far left), and all blocks raised toward their regions' latitudes.
+const LABEL_ANCHORS = (
+    (148.4, -10.9),   # Far North
+    (148.2, -15.1),   # North
+    (149.4, -18.8),   # Central
+    (150.6, -23.2),   # South
+)
+
+# ── City markers (approx WGS84 coords) ────────────────────────────────────
+const CITIES = (
+    ("Cairns", 145.77, -16.92),
+    ("Townsville", 146.82, -19.26),
+    ("Brisbane", 153.03, -27.47),
 )
 
 """
@@ -53,31 +83,39 @@ function build_figure(dhw::Float64)::WM.Figure
     ax = WM.Axis(
         fig[1, 1];
         title="SST accumulation by region",
-        xlabel="Longitude (°)",
-        ylabel="Latitude (°)",
+        xlabel="",
+        ylabel="",
         aspect=WM.DataAspect(),
     )
+    hidedecorations!(ax)
+    hidespines!(ax)
 
     matrix = sst_exceedance_matrix(dhw)
 
+    # Region polygons (rotated). poly! takes a vector of point-tuples.
     nregions = length(REGION_RINGS)
     i = Int64(1)
     while i <= Int64(nregions)
         ring = REGION_RINGS[i]
-        # poly! with a vector-of-points creates one closed ring per call.
-        poly!(ax, ring; color=(0.2, 0.4, 0.6, 0.15), strokecolor=:black, strokewidth=2)
+        n = length(ring)
+        pts = Vector{NTuple{2,Float64}}(undef, n)
+        k = Int64(1)
+        while k <= Int64(n)
+            pts[k] = rot_point(Float64(ring[k][1]), Float64(ring[k][2]))
+            k = k + Int64(1)
+        end
+        poly!(ax, [pts]; color=(0.2, 0.4, 0.6, 0.15), strokecolor=:black, strokewidth=2)
         i = i + Int64(1)
     end
 
     # Per-region labels: 12/8/4-week SST values + threshold + delta.
     # Each line is a separate right-aligned text! call so the numbers line up.
-    LINE_H = 0.55  # line spacing in degrees latitude
+    LINE_H = 0.55  # line spacing in degrees (rotated frame)
     i = Int64(1)
     while i <= Int64(nregions)
-        c = CENTROIDS[i]
-        off = LABEL_OFFSETS[i]
-        x = Float64(c[1]) + Float64(off[1])
-        y = Float64(c[2]) + Float64(off[2])
+        anchor = LABEL_ANCHORS[i]
+        x = Float64(anchor[1])
+        y = Float64(anchor[2])
 
         thr = Float64(MMM_THRESHOLDS[i])
         # matrix columns are [12wk, 8wk, 4wk]
@@ -108,8 +146,58 @@ function build_figure(dhw::Float64)::WM.Figure
         i = i + Int64(1)
     end
 
-    # Fixed geographic extent with a little padding.
-    WM.limits!(ax, 140.0, 156.0, -24.5, -10.0)
+    # ── City markers: red dot + label. Cities are rotated with the map. ──
+    # Brisbane is off the rotated-frame view, so clamp it to the lower-left
+    # corner with a pointer; Cairns and Townsville land in view naturally.
+    nc = length(CITIES)
+    j = Int64(1)
+    while j <= Int64(nc)
+        city = CITIES[j]
+        (cx, cy) = rot_point(Float64(city[2]), Float64(city[3]))
+        # clamp to view (139.8..156.0, -29.8..-8.2); if clamped, nudge marker
+        if cy < -29.3
+            cx = 140.6
+            cy = -29.3
+        end
+        scatter!(ax, [cx], [cy]; markersize=10, color=:red, strokewidth=1)
+        text!(ax, cx + 0.25, cy; text=city[1], align=(:left, :center),
+            fontsize=12, color=:red)
+        j = j + Int64(1)
+    end
+
+    # ── Scalebar (bottom-left of the rotated frame) ──────────────────────
+    # The rotated frame is an equiangular projection of lon/lat degrees, so
+    # 1° of the frame ≈ 1° of great-circle distance ≈ 111 km. Use a 2° bar.
+    SB_X = 140.8
+    SB_Y = -28.9
+    lines!(ax, [SB_X, SB_X + 2.0], [SB_Y, SB_Y]; color=:black, linewidth=3)
+    lines!(ax, [SB_X, SB_X], [SB_Y - 0.15, SB_Y + 0.15]; color=:black, linewidth=2)
+    lines!(ax, [SB_X + 2.0, SB_X + 2.0], [SB_Y - 0.15, SB_Y + 0.15]; color=:black, linewidth=2)
+    text!(ax, SB_X + 1.0, SB_Y + 0.3; text="≈ 220 km", align=(:center, :bottom),
+        fontsize=11, color=:black)
+
+    # ── North arrow (top-right) ──────────────────────────────────────────
+    # The map is rotated 35° clockwise, so true north appears tilted 35°
+    # from vertical. Arrow points in the true-north direction of the frame.
+    TH = 35.0 * pi / 180.0
+    NA_X = 154.4
+    NA_Y = -11.0
+    NA_LEN = 1.0
+    nx = -sin(TH) * NA_LEN
+    ny = cos(TH) * NA_LEN
+    lines!(ax, [NA_X, NA_X + nx], [NA_Y, NA_Y + ny]; color=:black, linewidth=2)
+    AH = 0.2  # arrowhead length
+    lines!(ax, [NA_X + nx, NA_X + nx + AH * cos(TH)],
+        [NA_Y + ny, NA_Y + ny - AH * sin(TH)];
+        color=:black, linewidth=2)
+    lines!(ax, [NA_X + nx, NA_X + nx - AH * cos(TH)],
+        [NA_Y + ny, NA_Y + ny - AH * sin(TH)];
+        color=:black, linewidth=2)
+    text!(ax, NA_X + nx * 0.55, NA_Y + ny * 0.55 + 0.3; text="N",
+        align=(:center, :bottom), fontsize=13, color=:black)
+
+    # Rotated-frame extent: cover all regions + clamped Brisbane marker.
+    WM.limits!(ax, 139.8, 156.0, -30.2, -8.2)
 
     return fig
 end
