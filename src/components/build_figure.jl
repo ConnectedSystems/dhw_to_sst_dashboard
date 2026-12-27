@@ -20,11 +20,13 @@ const FIG_W = 900
 const FIG_H = 640
 
 # Label anchor offsets in data coordinates (lon, lat).
-# Northern regions: labels sit just east of the region's eastern edge.
+# Northern regions: back to the original placements from 1c448e5
+# (the right-aligned lines extend leftward, so these anchors put the
+# block just east of the region, where it looked right before).
 # Central/South: original placement (west of centroid) — verified optimal.
 const LABEL_OFFSETS = (
-    (1.9, 0.0),    # Far North  — centroid 144.17, edge 145.65 → +1.9
-    (1.7, 0.0),    # North      — centroid 146.02, edge 147.28 → +1.7
+    (6.0, 0.0),    # Far North  — original position
+    (4.0, 0.5),    # North      — original position
     (-4.0, -1.0),  # Central    — original position
     (-5.0, -1.0),  # South      — original position
 )
@@ -85,15 +87,15 @@ function build_figure(dhw::Float64)::WM.Figure
 
         # 4 lines, each right-aligned at (x, y - k*LINE_H)
         lines = (
-            string("12 wk: ", string(round(v12; digits=1)), "°C (+", string(round(v12 - thr; digits=1)), "°C)"),
-            string("8 wk: ", string(round(v08; digits=1)), "°C (+", string(round(v08 - thr; digits=1)), "°C)"),
-            string("4 wk: ", string(round(v04; digits=1)), "°C (+", string(round(v04 - thr; digits=1)), "°C)"),
+            string("12 wk: ", string(round(v12; digits=1)), "°C (+", string(round(v12 - thr; digits=1)), ")"),
+            string("8 wk: ", string(round(v08; digits=1)), "°C (+", string(round(v08 - thr; digits=1)), ")"),
+            string("4 wk: ", string(round(v04; digits=1)), "°C (+", string(round(v04 - thr; digits=1)), ")"),
             string("Threshold: ", string(round(thr; digits=1)), "°C"),
         )
 
         k = Int64(0)
         while k < Int64(4)
-            line = lines[k + Int64(1)]
+            line = lines[k+Int64(1)]
             text!(
                 ax, x, y - Float64(k) * LINE_H;
                 text=line,
