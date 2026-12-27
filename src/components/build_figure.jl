@@ -20,13 +20,13 @@ const FIG_W = 900
 const FIG_H = 640
 
 # Label anchor offsets in data coordinates (lon, lat).
-# Labels are placed just to the east (right) of each region's eastern edge,
-# computed as (max_region_lon + margin) - centroid_lon.
+# Northern regions: labels sit just east of the region's eastern edge.
+# Central/South: original placement (west of centroid) — verified optimal.
 const LABEL_OFFSETS = (
     (1.9, 0.0),    # Far North  — centroid 144.17, edge 145.65 → +1.9
     (1.7, 0.0),    # North      — centroid 146.02, edge 147.28 → +1.7
-    (2.7, 0.0),    # Central    — centroid 148.33, edge 150.58 → +2.7
-    (2.8, 0.0),    # South      — centroid 151.66, edge 154.00 → +2.8
+    (-4.0, -1.0),  # Central    — original position
+    (-5.0, -1.0),  # South      — original position
 )
 
 """
