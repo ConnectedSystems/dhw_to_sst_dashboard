@@ -16,6 +16,7 @@ include(joinpath(@__DIR__, "..", "dhw_logic.jl"))
 using .DhwLogic: estimate_exceedance_value, MMM_THRESHOLDS
 
 include(joinpath(@__DIR__, "..", "generated_geometry.jl"))
+include(joinpath(@__DIR__, "..", "generated_coastline.jl"))
 
 const FIG_W = 900
 const FIG_H = 640
@@ -38,20 +39,18 @@ end
 
 
 # ── Label anchors (rotated coordinates) ──────────────────────────────────
-# Rotated region centroids (from .agents/rotated_extents.jl):
-#   Far North (147.61, -11.13)  x-extent [146.18, 149.31]
-#   North     (146.97, -15.27)  x-extent [146.09, 147.77]
-#   Central   (147.15, -19.04)  x-extent [145.66, 148.74]
-#   South     (148.17, -23.39)  x-extent [146.43, 149.88]
-# Labels are right-aligned (extend leftward), so anchors sit just east of
-# each region's eastern edge. Per visual feedback: Far North slightly
-# further left (was too far right), Central/South further right (were too
-# far left), and all blocks raised toward their regions' latitudes.
+# Rotated region extents (from .agents/rotated_extents.jl):
+#   Far North  x [146.18, 149.31]
+#   North      x [146.09, 147.77]
+#   Central    x [145.66, 148.74]
+#   South      x [146.43, 149.88]
+# Labels are right-aligned (extend leftward ~2.5°), so anchors sit east of
+# each region's eastern edge so text never overlaps the polygons.
 const LABEL_ANCHORS = (
-    (148.4, -10.9),   # Far North
-    (148.2, -15.1),   # North
-    (149.4, -18.8),   # Central
-    (150.6, -23.2),   # South
+    (152.0, -10.9),   # Far North  (east of x=149.31)
+    (150.5, -15.1),   # North      (east of x=147.77)
+    (151.5, -18.8),   # Central    (east of x=148.74)
+    (152.5, -23.2),   # South      (east of x=149.88)
 )
 
 # ── City markers (approx WGS84 coords) ────────────────────────────────────
@@ -91,6 +90,29 @@ function build_figure(dhw::Float64)::WM.Figure
     hidespines!(ax)
 
     matrix = sst_exceedance_matrix(dhw)
+
+    # ── Basemap: coastline (rotated, drawn UNDER the region polygons) ────
+    # Natural Earth 110m coastline clipped to the AOI. Fill under the coast
+    # is faked by drawing each polyline thick in a light land colour... in
+    # practice we simply draw the line itself in a muted brown/gray so the
+    # landmass edge is visible without needing a filled polygon.
+    nseg = length(COAST_SEGMENTS)
+    i = Int64(1)
+    while i <= Int64(nseg)
+        seg = COAST_SEGMENTS[i]
+        n = length(seg)
+        xs = Vector{Float64}(undef, n)
+        ys = Vector{Float64}(undef, n)
+        k = Int64(1)
+        while k <= Int64(n)
+            (px, py) = rot_point(Float64(seg[k][1]), Float64(seg[k][2]))
+            xs[k] = px
+            ys[k] = py
+            k = k + Int64(1)
+        end
+        lines!(ax, xs, ys; color=(0.45, 0.4, 0.35, 0.9), linewidth=2)
+        i = i + Int64(1)
+    end
 
     # Region polygons (rotated). poly! takes a vector of point-tuples.
     nregions = length(REGION_RINGS)
@@ -183,18 +205,26 @@ function build_figure(dhw::Float64)::WM.Figure
     NA_X = 154.4
     NA_Y = -11.0
     NA_LEN = 1.0
-    nx = -sin(TH) * NA_LEN
-    ny = cos(TH) * NA_LEN
-    lines!(ax, [NA_X, NA_X + nx], [NA_Y, NA_Y + ny]; color=:black, linewidth=2)
-    AH = 0.2  # arrowhead length
-    lines!(ax, [NA_X + nx, NA_X + nx + AH * cos(TH)],
-        [NA_Y + ny, NA_Y + ny - AH * sin(TH)];
+    # True north in the rotated frame is (-sin TH, cos TH). The arrowhead
+    # wings must be placed *behind* the tip, i.e. offset opposite to the
+    # arrow direction and spread perpendicular to it.
+    ux = -sin(TH)   # unit vector along the arrow
+    uy = cos(TH)
+    px = cos(TH)    # perpendicular unit vector
+    py = sin(TH)
+    tipx = NA_X + ux * NA_LEN
+    tipy = NA_Y + uy * NA_LEN
+    AH = 0.35  # arrowhead wing length
+    AX = 0.25  # how far back from the tip the wings attach
+    lines!(ax, [NA_X, tipx], [NA_Y, tipy]; color=:black, linewidth=2)
+    lines!(ax, [tipx, tipx - ux * AH + px * AH * 0.5],
+        [tipy, tipy - uy * AH + py * AH * 0.5];
         color=:black, linewidth=2)
-    lines!(ax, [NA_X + nx, NA_X + nx - AH * cos(TH)],
-        [NA_Y + ny, NA_Y + ny - AH * sin(TH)];
+    lines!(ax, [tipx, tipx - ux * AH - px * AH * 0.5],
+        [tipy, tipy - uy * AH - py * AH * 0.5];
         color=:black, linewidth=2)
-    text!(ax, NA_X + nx * 0.55, NA_Y + ny * 0.55 + 0.3; text="N",
-        align=(:center, :bottom), fontsize=13, color=:black)
+    text!(ax, NA_X + 0.45, NA_Y + 0.45; text="N",
+        align=(:left, :bottom), fontsize=13, color=:black)
 
     # Rotated-frame extent: cover all regions + clamped Brisbane marker.
     WM.limits!(ax, 139.8, 156.0, -30.2, -8.2)

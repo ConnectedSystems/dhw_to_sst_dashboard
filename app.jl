@@ -17,20 +17,20 @@ using WasmMakie
 # Register WasmMakie as the Canvas2D provider so @island plots compile
 # against its WasmGC import surface and pages embed the replayer glue.
 Therapy.register_canvas_provider!(
-    name = "WasmMakie",
-    import_specs = WasmMakie.import_specs,
-    js_glue = WasmMakie.js_glue,
+    name="WasmMakie",
+    import_specs=WasmMakie.import_specs,
+    js_glue=WasmMakie.js_glue,
 )
 
 cd(@__DIR__)
 
 app = App(
-    routes_dir = "src/routes",
-    components_dir = "src/components",
-    title = "DHW to SST — Great Barrier Reef",
-    output_dir = "dist",
-    tailwind = true,
-    dark_mode = false,
+    routes_dir="src/routes",
+    components_dir="src/components",
+    title="DHW to SST — Great Barrier Reef",
+    output_dir="dist",
+    tailwind=true,
+    dark_mode=false,
 )
 
 Therapy.run(app)

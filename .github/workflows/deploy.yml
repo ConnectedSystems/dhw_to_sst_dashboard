@@ -1,0 +1,77 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Only keep the latest deployment per branch
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Julia
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.13"
+
+      - name: Cache Julia packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.julia/packages
+            ~/.julia/registries
+            ~/.julia/artifacts
+          key: julia-pkgs-${{ runner.os }}-${{ hashFiles('Manifest.toml') }}
+          restore-keys: |
+            julia-pkgs-${{ runner.os }}-
+
+      - name: Cache WasmGC compilation
+        uses: actions/cache@v4
+        with:
+          path: ~/.julia/therapy-wasm-cache
+          key: wasm-cache-${{ runner.os }}-${{ hashFiles('src/**/*.jl', 'Manifest.toml') }}
+          restore-keys: |
+            wasm-cache-${{ runner.os }}-
+
+      - name: Instantiate project
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+
+      - name: Build site
+        run: julia --project=. app.jl build
+        timeout-minutes: 60
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

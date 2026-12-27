@@ -104,3 +104,21 @@ dependency only.)
   island and explanation text.
 - **`bin/prepare_geometry.jl`** — Build-time script to flatten GeoPackage
   polygons into typed Julia arrays.
+- **`src/generated_coastline.jl`** — Auto-generated typed arrays of the
+  Natural Earth 110m coastline clipped to the GBR area of interest
+  (regenerate with `.agents/extract_coastline.jl`).
+
+## Deployment (GitHub CI + Pages)
+
+The static build is deployed via GitHub Actions (`.github/workflows/deploy.yml`):
+
+1. On push to `main`, the workflow sets up Julia 1.13, instantiates the
+   project, and runs `app.jl build`.
+2. The `~/.julia/therapy-wasm-cache` directory is cached between runs —
+   this holds the WasmGC compilation artifacts, turning 10–30 minute cold
+   compiles into fast incremental rebuilds when only non-figure code changes.
+3. The resulting `dist/` directory is published to GitHub Pages.
+
+To enable: push the repo to GitHub, then in the repository settings set
+**Settings → Pages → Source → GitHub Actions**. Every push to `main` will
+then build and deploy automatically.
