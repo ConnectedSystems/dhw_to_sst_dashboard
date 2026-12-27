@@ -2,3 +2,6 @@
 bin/.env
 
 .env
+
+# Agent working files - never commit
+.agents/
