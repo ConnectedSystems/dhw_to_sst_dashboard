@@ -44,13 +44,13 @@ end
 #   North      x [146.09, 147.77]
 #   Central    x [145.66, 148.74]
 #   South      x [146.43, 149.88]
-# Labels are right-aligned (extend leftward ~2.5°), so anchors sit east of
-# each region's eastern edge so text never overlaps the polygons.
+# Labels are LEFT-aligned (extend rightward ~2.5°), so anchors sit WEST of
+# each region's western edge so text never overlaps the polygons.
 const LABEL_ANCHORS = (
-    (152.0, -10.9),   # Far North  (east of x=149.31)
-    (150.5, -15.1),   # North      (east of x=147.77)
-    (151.5, -18.8),   # Central    (east of x=148.74)
-    (152.5, -23.2),   # South      (east of x=149.88)
+    (142.8, -10.9),   # Far North  (west of x=146.18)
+    (142.5, -15.1),   # North      (west of x=146.09)
+    (142.0, -18.8),   # Central    (west of x=145.66)
+    (142.5, -23.2),   # South      (west of x=146.43)
 )
 
 # ── City markers (approx WGS84 coords) ────────────────────────────────────
@@ -159,7 +159,7 @@ function build_figure(dhw::Float64)::WM.Figure
             text!(
                 ax, x, y - Float64(k) * LINE_H;
                 text=line,
-                align=(:right, :center),
+                align=(:left, :center),
                 fontsize=13,
                 color=:black,
             )
@@ -205,10 +205,11 @@ function build_figure(dhw::Float64)::WM.Figure
     NA_X = 154.4
     NA_Y = -11.0
     NA_LEN = 1.0
-    # True north in the rotated frame is (-sin TH, cos TH). The arrowhead
-    # wings must be placed *behind* the tip, i.e. offset opposite to the
-    # arrow direction and spread perpendicular to it.
-    ux = -sin(TH)   # unit vector along the arrow
+    # Map is rotated 35° clockwise, so true north appears 35° to the LEFT
+    # of screen-up. In the data frame (y increasing upward = north-ish),
+    # the true-north direction is (+sin TH, cos TH) — upper-right becomes
+    # upper-left after rotation. The arrowhead wings go behind the tip.
+    ux = sin(TH)    # unit vector along the arrow (positive x = right)
     uy = cos(TH)
     px = cos(TH)    # perpendicular unit vector
     py = sin(TH)
