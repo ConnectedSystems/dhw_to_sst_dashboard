@@ -41,7 +41,7 @@ echo "==> Dest:  $DEST"
 echo "==> Looking for latest release with dist.zip..."
 TAG=""
 ASSET_URL=""
-while IFS=$'\t' read -r r_tag r_title; do
+while IFS=$'\t' read -r r_tag r_name; do
     [[ "$r_tag" == "latest-build" ]] && continue
     url=$(gh release view "$r_tag" --repo "$REPO" --json assets \
         --jq '.assets[] | select(.name == "dist.zip") | .url' 2>/dev/null | head -n1)
@@ -50,7 +50,7 @@ while IFS=$'\t' read -r r_tag r_title; do
         break
     fi
 done < <(gh release list --repo "$REPO" --limit 20 \
-    --json tagName,title --jq '.[] | [.tagName, .title] | @tsv')
+    --json tagName,name --jq '.[] | [.tagName, .name] | @tsv')
 
 if [[ -z "$TAG" ]]; then
     echo "ERROR: no release with a dist.zip asset found in $REPO" >&2
