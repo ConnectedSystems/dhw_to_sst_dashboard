@@ -39,19 +39,17 @@ end
 
 
 # ── Label anchors (rotated coordinates) ──────────────────────────────────
-# Rotated region extents (from .agents/rotated_extents.jl):
-#   Far North  x [146.18, 149.31]
-#   North      x [146.09, 147.77]
-#   Central    x [145.66, 148.74]
-#   South      x [146.43, 149.88]
-# Labels are LEFT-aligned (extend rightward ~3.2° at fontsize 11), so anchors
-# sit far enough WEST of each region's western edge that the text never
-# overlaps the polygons (anchor + 3.2° < westernmost region x = 145.66).
+# Text stays HORIZONTAL, but the anchor where each block starts follows a
+# gentle curve parallel to the coastline: the rotated QNW coast runs
+# NE–SW, so anchors drift east as they go south, staying a constant offset
+# west of the shore. Each block is ~2.9° wide × ~1.7° tall (4 lines at
+# fontsize 11). Rotated region western edges: Far North 146.18, North
+# 146.09, Central 145.66, South 146.43 — anchor + 2.9° stays clear of all.
 const LABEL_ANCHORS = (
-    (140.2, -10.9),   # Far North  (text ends ≈143.4 < 146.18)
-    (140.2, -15.1),   # North      (text ends ≈143.4 < 146.09)
-    (140.2, -18.8),   # Central    (text ends ≈143.4 < 145.66)
-    (140.2, -23.2),   # South      (text ends ≈143.4 < 146.43)
+    (142.2, -11.2),   # Far North  (block ends ≈145.1 < 146.18)
+    (141.8, -15.4),   # North      (block ends ≈144.7 < 146.09)
+    (142.0, -19.4),   # Central    (block ends ≈144.9 < 145.66)
+    (142.8, -23.4),   # South      (block ends ≈145.7 < 146.43)
 )
 
 # ── City markers (approx WGS84 coords) ────────────────────────────────────
@@ -93,25 +91,42 @@ function build_figure(dhw::Float64)::WM.Figure
     matrix = sst_exceedance_matrix(dhw)
 
     # ── Basemap: coastline (rotated, drawn UNDER the region polygons) ────
-    # Natural Earth 110m coastline clipped to the AOI. Fill under the coast
-    # is faked by drawing each polyline thick in a light land colour... in
-    # practice we simply draw the line itself in a muted brown/gray so the
-    # landmass edge is visible without needing a filled polygon.
+    # Natural Earth 110m coastline clipped to the AOI. Only AUSTRALIAN
+    # coastline is relevant: segments whose mean longitude is > 143° and
+    # latitude > -12° are Papua New Guinea / Solomon Islands etc. and are
+    # skipped. Remaining segments are drawn in a muted brown/gray.
     nseg = length(COAST_SEGMENTS)
     i = Int64(1)
     while i <= Int64(nseg)
         seg = COAST_SEGMENTS[i]
         n = length(seg)
-        xs = Vector{Float64}(undef, n)
-        ys = Vector{Float64}(undef, n)
+        # Segment bounding box (unrotated) to identify the landmass.
+        mnx = 1e9; mxx = -1e9; mny = 1e9; mxy = -1e9
         k = Int64(1)
         while k <= Int64(n)
-            (px, py) = rot_point(Float64(seg[k][1]), Float64(seg[k][2]))
-            xs[k] = px
-            ys[k] = py
+            lx = Float64(seg[k][1]); ly = Float64(seg[k][2])
+            if lx < mnx mnx = lx end
+            if lx > mxx mxx = lx end
+            if ly < mny mny = ly end
+            if ly > mxy mxy = ly end
             k = k + Int64(1)
         end
-        lines!(ax, xs, ys; color=(0.45, 0.4, 0.35, 0.9), linewidth=2)
+        # Segment belongs to PNG mainland/Big Island: mostly north of -12°,
+        # east of 143°, and extending beyond the QLD border lon (~153.5°).
+        # The Australian coast stays below -10.7°, so mny >= -12.0 is safe.
+        is_png_region = (mny >= -12.0) && (mnx >= 143.0) && (mxx > 152.0)
+        if !is_png_region
+            xs = Vector{Float64}(undef, n)
+            ys = Vector{Float64}(undef, n)
+            k = Int64(1)
+            while k <= Int64(n)
+                (px, py) = rot_point(Float64(seg[k][1]), Float64(seg[k][2]))
+                xs[k] = px
+                ys[k] = py
+                k = k + Int64(1)
+            end
+            lines!(ax, xs, ys; color=(0.45, 0.4, 0.35, 0.9), linewidth=2)
+        end
         i = i + Int64(1)
     end
 
@@ -132,8 +147,9 @@ function build_figure(dhw::Float64)::WM.Figure
     end
 
     # Per-region labels: 12/8/4-week SST values + threshold + delta.
-    # Each line is a separate right-aligned text! call so the numbers line up.
-    LINE_H = 0.55  # line spacing in degrees (rotated frame)
+    # Text is HORIZONTAL; only the block anchor follows the coastline's
+    # curvature (see LABEL_ANCHORS). Lines stack vertically.
+    LINE_H = 0.45  # line spacing in degrees (rotated frame)
     i = Int64(1)
     while i <= Int64(nregions)
         anchor = LABEL_ANCHORS[i]
@@ -200,20 +216,18 @@ function build_figure(dhw::Float64)::WM.Figure
         fontsize=11, color=:black)
 
     # ── North arrow (top-right) ──────────────────────────────────────────
-    # The map is rotated 35° clockwise, so true north appears tilted 35°
-    # from vertical. Arrow points in the true-north direction of the frame.
+    # The map is rotated 35° clockwise (data point d maps to screen
+    # direction R(-35°)·d). True north is data direction (0, +1); its
+    # screen direction is R(-35°)·(0,1) = (sin 35°, cos 35°), i.e. tilted
+    # 35° to the RIGHT of screen-up. The arrowhead is a filled triangle.
     TH = 35.0 * pi / 180.0
-    NA_X = 154.4
-    NA_Y = -11.0
+    NA_X = 153.6
+    NA_Y = -11.4
     NA_LEN = 1.0
-    # Map is rotated 35° clockwise, so true north appears 35° to the LEFT
-    # of screen-up. In the data frame (y increasing upward = north-ish),
-    # the true-north direction is (+sin TH, cos TH) — upper-right becomes
-    # upper-left after rotation. The arrowhead wings go behind the tip.
-    ux = sin(TH)    # unit vector along the arrow (positive x = right)
+    ux = sin(TH)    # unit vector along the arrow (screen: up and to the right)
     uy = cos(TH)
     px = cos(TH)    # perpendicular unit vector
-    py = sin(TH)
+    py = -sin(TH)
     tipx = NA_X + ux * NA_LEN
     tipy = NA_Y + uy * NA_LEN
     HW = 0.16  # half-width of the arrowhead base

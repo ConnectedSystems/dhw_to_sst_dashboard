@@ -54,7 +54,10 @@ julia --project=. app.jl dev
 ```
 
 Open the printed URL in a browser. Changes to files under `src/` trigger
-surgical HMR — no full page reload.
+surgical HMR — no full page reload. **Use this for all iteration**: islands
+compile in the background without `wasm-opt` (`optimize_wasm=false` by
+default), so figure changes appear in seconds-to-minutes instead of the
+10–30 minute full `build`.
 
 ### Static build (zero-server deployment)
 
@@ -69,6 +72,18 @@ This produces a `dist/` directory containing:
 
 Deploy `dist/` to any static host (Netlify, S3, nginx, etc.).
 No Julia runtime is needed at request time.
+
+#### Fast local builds
+
+```bash
+julia --project=. app.jl build --no-optim
+```
+
+Skips the Binaryen `wasm-opt` optimisation pass (which is deliberately
+single-threaded, `BINARYEN_CORES=1`). Useful for local verification builds;
+keep the default optimised build for CI/releases. Note the whole island is
+recompiled on any `src/` change — the WasmTarget cache is file-granular, so
+there is no per-function incremental compilation.
 
 ### Preview built site locally
 
