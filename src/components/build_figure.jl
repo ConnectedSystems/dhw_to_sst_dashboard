@@ -270,14 +270,16 @@ function build_figure(dhw::Float64)::WM.Figure
     text!(ax, SB_X + 1.0, SB_Y + 0.3; text="≈ 220 km", align=(:center, :bottom),
         fontsize=11, color=:black)
 
-    # ── North arrow (top-right) ──────────────────────────────────────────
+    # ── North arrow (offshore between Cairns and Townsville) ─────────────
     # The map is rotated 35° clockwise (data point d maps to screen
     # direction R(-35°)·d). True north is data direction (0, +1); its
     # screen direction is R(-35°)·(0,1) = (sin 35°, cos 35°), i.e. tilted
     # 35° to the RIGHT of screen-up. The arrowhead is a filled triangle.
+    # Placement: midway between Cairns (145.77, -16.92) and Townsville
+    # (146.82, -19.26), pushed well offshore into the clear ocean corridor.
     TH = 35.0 * pi / 180.0
-    NA_X = 153.6
-    NA_Y = -11.4
+    NA_X = 142.8
+    NA_Y = -19.6
     NA_LEN = 1.0
     ux = sin(TH)    # unit vector along the arrow (screen: up and to the right)
     uy = cos(TH)
