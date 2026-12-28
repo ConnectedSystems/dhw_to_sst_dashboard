@@ -17,6 +17,18 @@ using .DhwLogic: estimate_exceedance_value, MMM_THRESHOLDS
 
 include(joinpath(@__DIR__, "..", "generated_geometry.jl"))
 include(joinpath(@__DIR__, "..", "generated_coastline.jl"))
+include(joinpath(@__DIR__, "..", "generated_basemap.jl"))
+
+# ── Colour palette ────────────────────────────────────────────────────────
+# Subtle, low-saturation tones so region fills and labels stay legible.
+const LAND_COL  = (0.88, 0.85, 0.80, 0.75)  # warm beige landmass
+const COAST_COL = (0.45, 0.40, 0.35, 0.35)  # translucent brown coastline
+const REEF_FILL = (0.20, 0.40, 0.60, 0.15)  # management-area fill
+const GHOST_COL = (0.55, 0.62, 0.65, 0.18)  # non-Australian land ghost
+
+# "au_strict": only rings that are predominantly Australian longitude.
+# "au_ghost":  draw non-Australian rings (PNG etc.) in faint ghost grey.
+const LAND_STYLE = 2  # 1 = strict Australia-only, 2 = ghost others
 
 const FIG_W = 900
 const FIG_H = 640
@@ -90,11 +102,54 @@ function build_figure(dhw::Float64)::WM.Figure
 
     matrix = sst_exceedance_matrix(dhw)
 
-    # ── Basemap: coastline (rotated, drawn UNDER the region polygons) ────
-    # Natural Earth 110m coastline clipped to the AOI. Only AUSTRALIAN
-    # coastline is relevant: segments whose mean longitude is > 143° and
-    # latitude > -12° are Papua New Guinea / Solomon Islands etc. and are
-    # skipped. Remaining segments are drawn in a muted brown/gray.
+    # ── Basemap layer 1: land masses (Natural Earth 110m) ────────────────
+    # Filled polygons under the region overlays. Australia is drawn fully
+    # opaque; Papua New Guinea and other non-Australian rings are drawn in
+    # a fainter grey-blue ghost (no label, no emphasis) so the map still
+    # reads as continuous geography without distracting from Australia.
+    nland = length(LAND_RINGS)
+    li = Int64(1)
+    while li <= Int64(nland)
+        ring = LAND_RINGS[li]
+        n = length(ring)
+        # Ring bounding box (unrotated) — same PNG test as the coast loop.
+        mnx = 1e9; mxx = -1e9; mny = 1e9; mxy = -1e9
+        k = Int64(1)
+        while k <= Int64(n)
+            lx = Float64(ring[k][1]); ly = Float64(ring[k][2])
+            if lx < mnx mnx = lx end
+            if lx > mxx mxx = lx end
+            if ly < mny mny = ly end
+            if ly > mxy mxy = ly end
+            k = k + Int64(1)
+        end
+        is_png_region = (mny >= -12.0) && (mnx >= 143.0) && (mxx > 152.0)
+        # A ring counts as "Australian" if its eastern edge reaches at least
+        # into the Gulf of Papua (>141°) and its northern edge stays south of
+        # -10°, i.e. it's the continent itself rather than a PNG island.
+        is_au_ring = !(mny >= -10.0) && (mxx > 141.0)
+        skip_ring = (LAND_STYLE == 1) && !is_au_ring
+        if !skip_ring
+            pts = Vector{NTuple{2,Float64}}(undef, n)
+            k = Int64(1)
+            while k <= Int64(n)
+                pts[k] = rot_point(Float64(ring[k][1]), Float64(ring[k][2]))
+                k = k + Int64(1)
+            end
+            if !is_au_ring && LAND_STYLE == 2
+                poly!(ax, [pts]; color=GHOST_COL, strokewidth=0)
+            else
+                poly!(ax, [pts]; color=LAND_COL, strokewidth=0)
+            end
+        end
+        li = li + Int64(1)
+    end
+
+    # ── Basemap layer 2: coastline (rotated, drawn OVER the land fill) ───
+    # Natural Earth 110m coastline clipped to the AOI. Only segments that
+    # are NOT the PNG mainland/Big Island are drawn, in a muted translucent
+    # brown so the top-most label block can sit over the coast without
+    # heavy visual collision.
     nseg = length(COAST_SEGMENTS)
     i = Int64(1)
     while i <= Int64(nseg)
@@ -125,7 +180,7 @@ function build_figure(dhw::Float64)::WM.Figure
                 ys[k] = py
                 k = k + Int64(1)
             end
-            lines!(ax, xs, ys; color=(0.45, 0.4, 0.35, 0.9), linewidth=2)
+            lines!(ax, xs, ys; color=COAST_COL, linewidth=2)
         end
         i = i + Int64(1)
     end
@@ -142,7 +197,7 @@ function build_figure(dhw::Float64)::WM.Figure
             pts[k] = rot_point(Float64(ring[k][1]), Float64(ring[k][2]))
             k = k + Int64(1)
         end
-        poly!(ax, [pts]; color=(0.2, 0.4, 0.6, 0.15), strokecolor=:black, strokewidth=2)
+        poly!(ax, [pts]; color=REEF_FILL, strokecolor=:black, strokewidth=2)
         i = i + Int64(1)
     end
 
