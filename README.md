@@ -73,6 +73,25 @@ This produces a `dist/` directory containing:
 Deploy `dist/` to any static host (Netlify, S3, nginx, etc.).
 No Julia runtime is needed at request time.
 
+### Deployment (release-driven)
+
+The public site is deployed from **GitHub Releases**, not from a branch push:
+
+1. Push to `main`, then create/publish a GitHub release (e.g. `v1.2.0`).
+2. The [Release Build](.github/workflows/release-build.yml) CI workflow
+   builds the site (full `wasm-opt` optimisation) and attaches `dist.zip`
+   to that release.
+3. On the server, run [`scripts/update_site.sh`](scripts/update_site.sh),
+   which pulls the most recent released `dist.zip` and installs it into the
+   web root (cron-friendly; only swaps in after download+unzip succeed):
+
+   ```bash
+   scripts/update_site.sh --repo ConnectedSystems/dhw_to_sst_dashboard \
+       --dest /var/www/dhw-dashboard
+   ```
+
+   Requires the GitHub CLI (`gh`, authenticated) and `unzip`.
+
 #### Fast local builds
 
 ```bash

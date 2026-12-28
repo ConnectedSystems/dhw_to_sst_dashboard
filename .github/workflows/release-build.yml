@@ -1,0 +1,73 @@
+name: Release Build
+
+# Triggered when a release is published (e.g. `gh release create v1.2.0 ...`
+# or tagging a commit and creating a GitHub release for it). Builds the
+# Therapy static site and attaches dist.zip to that release, alongside any
+# version tag in the release name (e.g. v1.2.0).
+#
+# Server-side update flow (see scripts/update_site.sh):
+#   gh release download --pattern 'dist.zip' ... && serve dist/
+
+on:
+  release:
+    types: [published]
+
+# Never run two release builds at once.
+concurrency:
+  group: release-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+
+      - name: Setup Julia
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.13"
+
+      - name: Cache Julia packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.julia/packages
+            ~/.julia/registries
+            ~/.julia/artifacts
+          key: julia-pkgs-${{ runner.os }}-${{ hashFiles('Manifest.toml') }}
+          restore-keys: |
+            julia-pkgs-${{ runner.os }}-
+
+      - name: Cache WasmGC compilation
+        uses: actions/cache@v4
+        with:
+          path: ~/.julia/therapy-wasm-cache
+          key: wasm-cache-${{ runner.os }}-${{ hashFiles('src/**/*.jl', 'Manifest.toml') }}
+          restore-keys: |
+            wasm-cache-${{ runner.os }}-
+
+      - name: Instantiate project
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+
+      # Full optimised build (wasm-opt :Os) for release artifacts.
+      - name: Build site
+        run: julia --project=. app.jl build
+        timeout-minutes: 60
+
+      - name: Archive dist
+        run: cd dist && zip -r ../dist.zip .
+
+      # Attach the optimised build to the release the workflow was
+      # triggered by. The `latest-build` rolling release (if still in
+      # use from the old deploy.yml) is intentionally left untouched.
+      - name: Attach dist.zip to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" dist.zip \
+            --clobber
