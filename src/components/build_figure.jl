@@ -275,15 +275,15 @@ function build_figure(dhw::Float64)::WM.Figure
     # direction R(-35°)·d). True north is data direction (0, +1); its
     # screen direction is R(-35°)·(0,1) = (sin 35°, cos 35°), i.e. tilted
     # 35° to the RIGHT of screen-up. The arrowhead is a filled triangle.
-    # Placement: open ocean offshore between the Cairns and Townsville
-    # city markers — west of the rotated Far North/North/Central region
-    # polygons (western edges ≈145.7–146.4). NOTE: the arrow extends
-    # ~0.6° right and ~0.8° up from the base, and the "N" sits ~0.55°
-    # right of the base, so the base must stay well west of the label
-    # anchors (Central block starts at x=142.0, y=-19.4..-20.75).
+    # Placement: open ocean EAST (offshore) of the region outlines, in the
+    # gap between the Cairns/Cooktown region (rotated x ≤ 147.77) and the
+    # Townsville/Whitsunday region (rotated x ≤ 148.74), vertically between
+    # the two city markers. The whole glyph (tip ~0.6° up-right, "N" ~0.55°
+    # right of base) stays clear: base x=149.3 keeps the tip at ≈149.9,
+    # clear of region 3's eastern edge (148.74) plus margin.
     TH = 35.0 * pi / 180.0
-    NA_X = 140.6
-    NA_Y = -20.8
+    NA_X = 149.3
+    NA_Y = -17.6
     NA_LEN = 1.0
     ux = sin(TH)    # unit vector along the arrow (screen: up and to the right)
     uy = cos(TH)
