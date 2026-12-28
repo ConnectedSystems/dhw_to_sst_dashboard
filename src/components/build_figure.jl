@@ -277,11 +277,13 @@ function build_figure(dhw::Float64)::WM.Figure
     # 35° to the RIGHT of screen-up. The arrowhead is a filled triangle.
     # Placement: open ocean offshore between the Cairns and Townsville
     # city markers — west of the rotated Far North/North/Central region
-    # polygons (their western edges ≈145.7–146.4) and clear of the label
-    # blocks (which end at x≈145.1) and the city labels.
+    # polygons (western edges ≈145.7–146.4). NOTE: the arrow extends
+    # ~0.6° right and ~0.8° up from the base, and the "N" sits ~0.55°
+    # right of the base, so the base must stay well west of the label
+    # anchors (Central block starts at x=142.0, y=-19.4..-20.75).
     TH = 35.0 * pi / 180.0
-    NA_X = 141.5
-    NA_Y = -20.0
+    NA_X = 140.6
+    NA_Y = -20.8
     NA_LEN = 1.0
     ux = sin(TH)    # unit vector along the arrow (screen: up and to the right)
     uy = cos(TH)
