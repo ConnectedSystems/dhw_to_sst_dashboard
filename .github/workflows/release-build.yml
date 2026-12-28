@@ -25,15 +25,15 @@ jobs:
 
     steps:
       - name: Checkout release tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Julia
-        uses: julia-actions/setup-julia@v2
+        uses: julia-actions/setup-julia@v3
         with:
           version: "1.13"
 
       - name: Cache Julia packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.julia/packages
@@ -44,7 +44,7 @@ jobs:
             julia-pkgs-${{ runner.os }}-
 
       - name: Cache WasmGC compilation
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.julia/therapy-wasm-cache
           key: wasm-cache-${{ runner.os }}-${{ hashFiles('src/**/*.jl', 'Manifest.toml') }}
